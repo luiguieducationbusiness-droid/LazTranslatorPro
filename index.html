@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LinguaLive — Traductor en vivo para reuniones</title>
+<meta name="description" content="Traduce voz en tiempo real durante reuniones y videollamadas. Reconocimiento de voz continuo, traducción automática y modo flotante.">
+<meta name="theme-color" content="#11151b">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#11151b;
+    --panel:#1a212b;
+    --panel-2:#212a36;
+    --line:#2b3542;
+    --text:#e8ebef;
+    --text-dim:#8b96a5;
+    --signal:#2fe0c9;
+    --signal-dim:rgba(47,224,201,.14);
+    --amber:#f4ad3d;
+    --amber-dim:rgba(244,173,61,.12);
+    --danger:#ef5b5b;
+    --radius:14px;
+    --font-display:'Space Grotesk',sans-serif;
+    --font-body:'Inter',sans-serif;
+    --font-mono:'JetBrains Mono',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:radial-gradient(circle at 15% 0%, #182029 0%, var(--ink) 55%);
+    color:var(--text);
+    font-family:var(--font-body);
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;}
+  ::selection{background:var(--signal-dim);}
+
+  a{color:var(--signal);}
+
+  /* ---------- Topbar ---------- */
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 24px;
+    border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:rgba(17,21,27,.85);backdrop-filter:blur(8px);
+    z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:19px;letter-spacing:.2px;}
+  .brand .mark{width:26px;height:26px;flex:none;}
+  .status-pill{
+    display:flex;align-items:center;gap:8px;
+    padding:6px 12px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel);
+    font-family:var(--font-mono);font-size:12px;color:var(--text-dim);
+    transition:border-color .2s,color .2s;
+  }
+  .status-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--text-dim);}
+  .status-pill.live{border-color:var(--signal);color:var(--signal);}
+  .status-pill.live .dot{background:var(--signal);box-shadow:0 0 0 0 var(--signal-dim);animation:pulse 1.6s infinite;}
+  .status-pill.error{border-color:var(--danger);color:var(--danger);}
+  .status-pill.error .dot{background:var(--danger);}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(47,224,201,.45);}
+    70%{box-shadow:0 0 0 9px rgba(47,224,201,0);}
+    100%{box-shadow:0 0 0 0 rgba(47,224,201,0);}
+  }
+
+  /* ---------- Layout ---------- */
+  main{max-width:1080px;margin:0 auto;padding:24px;}
+  #app{display:grid;grid-template-columns:260px 1fr;gap:20px;}
+  @media (max-width:820px){#app{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px;
+  }
+
+  /* ---------- Rail (controls) ---------- */
+  .rail{display:flex;flex-direction:column;gap:14px;height:fit-content;}
+  .field label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;letter-spacing:.3px;text-transform:uppercase;}
+  select{
+    width:100%;padding:10px 12px;border-radius:10px;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    font-size:14px;appearance:none;
+  }
+  .lang-row{display:flex;align-items:flex-end;gap:8px;}
+  .lang-row .field{flex:1;}
+  .swap-btn{
+    flex:none;width:38px;height:38px;border-radius:10px;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text-dim);
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:color .15s,border-color .15s,transform .2s;
+  }
+  .swap-btn:hover{color:var(--signal);border-color:var(--signal);}
+  .swap-btn:active{transform:rotate(180deg);}
+
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--text-dim);}
+  .switch{position:relative;width:38px;height:22px;flex:none;}
+  .switch input{opacity:0;width:0;height:0;}
+  .switch .track{position:absolute;inset:0;background:var(--panel-2);border:1px solid var(--line);border-radius:999px;transition:.2s;cursor:pointer;}
+  .switch .track::before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:var(--text-dim);border-radius:50%;transition:.2s;}
+  .switch input:checked + .track{background:var(--signal-dim);border-color:var(--signal);}
+  .switch input:checked + .track::before{transform:translateX(16px);background:var(--signal);}
+
+  .ghost-btn{
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;padding:10px 12px;border-radius:10px;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    font-size:13px;cursor:pointer;transition:border-color .15s,color .15s;
+  }
+  .ghost-btn:hover{border-color:var(--signal);color:var(--signal);}
+  .ghost-btn svg{width:15px;height:15px;flex:none;}
+
+  .hint{font-size:12px;line-height:1.5;color:var(--text-dim);}
+
+  /* ---------- Stage ---------- */
+  .stage-col{display:flex;flex-direction:column;gap:18px;}
+  .stage{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:34px 18px;
+  }
+  .mic-wrap{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;}
+  .mic-ring{
+    position:absolute;inset:0;border-radius:50%;
+    border:1.5px solid var(--signal-dim);
+    transition:transform .08s linear,border-color .2s;
+    pointer-events:none;
+  }
+  .mic-btn{
+    position:relative;width:96px;height:96px;border-radius:50%;
+    background:var(--panel-2);border:1px solid var(--line);
+    color:var(--text-dim);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:background .2s,color .2s,border-color .2s;
+    z-index:1;
+  }
+  .mic-btn svg{width:34px;height:34px;}
+  .mic-btn.on{background:var(--signal-dim);border-color:var(--signal);color:var(--signal);}
+  .mic-btn:disabled{opacity:.4;cursor:not-allowed;}
+  .mic-caption{font-family:var(--font-mono);font-size:12px;color:var(--text-dim);text-align:center;min-height:16px;}
+
+  .live-line{
+    min-height:20px;font-size:15px;color:var(--text-dim);text-align:center;
+    font-style:italic;padding:0 12px;
+  }
+
+  /* ---------- Feed ---------- */
+  .feed-panel{padding:0;overflow:hidden;}
+  .feed-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 18px;border-bottom:1px solid var(--line);
+  }
+  .feed-head h2{font-family:var(--font-display);font-size:14px;margin:0;letter-spacing:.3px;color:var(--text-dim);font-weight:600;text-transform:uppercase;}
+  .feed-actions{display:flex;gap:8px;}
+  .icon-btn{
+    width:30px;height:30px;border-radius:8px;background:transparent;border:1px solid var(--line);
+    color:var(--text-dim);cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:color .15s,border-color .15s;
+  }
+  .icon-btn:hover{color:var(--signal);border-color:var(--signal);}
+  .icon-btn svg{width:14px;height:14px;}
+
+  #feed{max-height:420px;overflow-y:auto;padding:6px 18px 14px;}
+  #feed:empty::after{
+    content:"Aún no hay transcripción. Activa el micrófono y comienza a hablar.";
+    display:block;padding:28px 4px;color:var(--text-dim);font-size:13px;text-align:center;
+  }
+  .entry{padding:10px 0;border-bottom:1px solid var(--line);}
+  .entry:last-child{border-bottom:none;}
+  .entry .time{font-family:var(--font-mono);font-size:11px;color:var(--text-dim);}
+  .entry .orig{margin-top:3px;font-size:14.5px;color:var(--text);}
+  .entry .trans{margin-top:6px;padding-left:12px;border-left:2px solid var(--amber);font-size:14.5px;color:var(--amber);}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:22px;transform:translate(-50%,10px);
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    padding:10px 16px;border-radius:10px;font-size:13px;
+    opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
+    z-index:50;max-width:90vw;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0);}
+
+  footer{max-width:1080px;margin:0 auto;padding:8px 24px 40px;color:var(--text-dim);font-size:12px;line-height:1.6;}
+
+  /* PiP window gets its own compact layout via this class, added at runtime */
+  body.pip-mode main{padding:10px;}
+  body.pip-mode #app{grid-template-columns:1fr;}
+  body.pip-mode .rail{display:none;}
+  body.pip-mode footer{display:none;}
+  body.pip-mode .topbar{padding:10px 14px;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="13" r="12" stroke="#2fe0c9" stroke-width="1.4"/>
+      <path d="M13 6.5v13M6.5 13h13M9.4 9.4l7.2 7.2M16.6 9.4l-7.2 7.2" stroke="#2fe0c9" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>
+    LinguaLive
+  </div>
+  <div id="statusPill" class="status-pill">
+    <span class="dot"></span>
+    <span id="statusText">EN PAUSA</span>
+  </div>
+</div>
+
+<main>
+  <div id="app">
+    <!-- Rail: controles -->
+    <div class="panel rail">
+      <div class="lang-row">
+        <div class="field">
+          <label for="sourceLang">Se habla en</label>
+          <select id="sourceLang"></select>
+        </div>
+        <button class="swap-btn" id="swapBtn" title="Intercambiar idiomas" aria-label="Intercambiar idiomas">
+          <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M7 7h11l-3-3M17 17H6l3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <label for="targetLang">Traducir a</label>
+        <select id="targetLang"></select>
+      </div>
+
+      <div class="toggle-row">
+        <span>Leer traducción en voz alta</span>
+        <label class="switch">
+          <input type="checkbox" id="autoSpeak">
+          <span class="track"></span>
+        </label>
+      </div>
+
+      <button class="ghost-btn" id="pipBtn">
+        <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor"/></svg>
+        Modo flotante
+      </button>
+      <button class="ghost-btn" id="exportBtn">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Exportar transcripción
+      </button>
+      <button class="ghost-btn" id="clearBtn">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Limpiar
+      </button>
+
+      <p class="hint" id="unsupportedHint" style="display:none;color:var(--danger);">
+        Tu navegador no soporta reconocimiento de voz. Usa Chrome o Edge actualizados en computadora o Android.
+      </p>
+    </div>
+
+    <!-- Columna central: mic + feed -->
+    <div class="stage-col">
+      <div class="panel stage">
+        <div class="mic-wrap">
+          <div class="mic-ring" id="micRing"></div>
+          <button class="mic-btn" id="micBtn" aria-label="Activar micrófono">
+            <svg id="micIconOn" viewBox="0 0 24 24" fill="none"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 0 0-7 0v5.5A3.5 3.5 0 0 0 12 15Z" stroke="currentColor" stroke-width="1.6"/><path d="M6 11a6 6 0 0 0 12 0M12 19v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="mic-caption" id="micCaption">Toca para empezar a escuchar</div>
+        <div class="live-line" id="liveLine"></div>
+      </div>
+
+      <div class="panel feed-panel">
+        <div class="feed-head">
+          <h2>Transcripción en vivo</h2>
+          <div class="feed-actions">
+            <button class="icon-btn" id="scrollBtn" title="Ir al final">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M6 13l6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="feed"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <strong>Cómo usarla en Zoom, Meet o Teams:</strong> para traducir tu propia voz, solo permite el micrófono y habla — la app la escuchará y traducirá de forma continua hasta que la apagues. Para traducir lo que dicen otras personas en la reunión, necesitas enrutar el audio de salida de la reunión hacia un micrófono virtual (por ejemplo VB-Audio Cable en Windows o BlackHole en Mac) y seleccionar ese dispositivo virtual como entrada antes de activar el micrófono aquí.
+  <br><br>
+  <strong>Modo flotante:</strong> en Chrome o Edge de escritorio, "Modo flotante" abre esta app en una ventana pequeña que se mantiene visible sobre tus demás ventanas mientras usas Zoom u otra app. No está disponible en todos los navegadores ni en celulares: en Android/iOS un navegador no puede superponerse sobre otras apps del sistema.
+</footer>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- Datos de idiomas ---------------- */
+  const SOURCE_LANGS = [
+    {code:'en-US', name:'Inglés (EE. UU.)', short:'en'},
+    {code:'en-GB', name:'Inglés (Reino Unido)', short:'en'},
+    {code:'es-PE', name:'Español (Perú)', short:'es'},
+    {code:'es-ES', name:'Español (España)', short:'es'},
+    {code:'es-MX', name:'Español (México)', short:'es'},
+    {code:'pt-BR', name:'Portugués (Brasil)', short:'pt'},
+    {code:'fr-FR', name:'Francés', short:'fr'},
+    {code:'de-DE', name:'Alemán', short:'de'},
+    {code:'it-IT', name:'Italiano', short:'it'},
+    {code:'zh-CN', name:'Chino (mandarín)', short:'zh'},
+    {code:'ja-JP', name:'Japonés', short:'ja'},
+    {code:'ko-KR', name:'Coreano', short:'ko'},
+    {code:'ru-RU', name:'Ruso', short:'ru'},
+    {code:'ar-SA', name:'Árabe', short:'ar'},
+  ];
+  const TARGET_LANGS = [
+    {code:'es', name:'Español'},
+    {code:'en', name:'Inglés'},
+    {code:'pt', name:'Portugués'},
+    {code:'fr', name:'Francés'},
+    {code:'de', name:'Alemán'},
+    {code:'it', name:'Italiano'},
+    {code:'zh', name:'Chino (mandarín)'},
+    {code:'ja', name:'Japonés'},
+    {code:'ko', name:'Coreano'},
+    {code:'ru', name:'Ruso'},
+    {code:'ar', name:'Árabe'},
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const sourceSel = $('sourceLang');
+  const targetSel = $('targetLang');
+  const swapBtn = $('swapBtn');
+  const micBtn = $('micBtn');
+  const micRing = $('micRing');
+  const micCaption = $('micCaption');
+  const liveLine = $('liveLine');
+  const feed = $('feed');
+  const statusPill = $('statusPill');
+  const statusText = $('statusText');
+  const autoSpeak = $('autoSpeak');
+  const pipBtn = $('pipBtn');
+  const exportBtn = $('exportBtn');
+  const clearBtn = $('clearBtn');
+  const scrollBtn = $('scrollBtn');
+  const toastEl = $('toast');
+
+  function populateSelect(sel, list, valueKey){
+    sel.innerHTML = list.map(l => `<option value="${l[valueKey]}">${l.name}</option>`).join('');
+  }
+  populateSelect(sourceSel, SOURCE_LANGS, 'code');
+  populateSelect(targetSel, TARGET_LANGS, 'code');
+
+  /* ---------------- Preferencias guardadas ---------------- */
+  const prefs = JSON.parse(localStorage.getItem('lingualive_prefs') || '{}');
+  sourceSel.value = prefs.source || 'en-US';
+  targetSel.value = prefs.target || 'es';
+  autoSpeak.checked = !!prefs.autoSpeak;
+
+  function savePrefs(){
+    localStorage.setItem('lingualive_prefs', JSON.stringify({
+      source: sourceSel.value, target: targetSel.value, autoSpeak: autoSpeak.checked
+    }));
+  }
+  sourceSel.addEventListener('change', savePrefs);
+  targetSel.addEventListener('change', savePrefs);
+  autoSpeak.addEventListener('change', savePrefs);
+
+  swapBtn.addEventListener('click', () => {
+    const currentSourceShort = sourceSel.value.split('-')[0];
+    const currentTargetShort = targetSel.value;
+    const newSourceEntry = SOURCE_LANGS.find(l => l.short === currentTargetShort);
+    const targetHasCurrentSource = TARGET_LANGS.some(l => l.code === currentSourceShort);
+    if (newSourceEntry) sourceSel.value = newSourceEntry.code;
+    if (targetHasCurrentSource) targetSel.value = currentSourceShort;
+    savePrefs();
+    showToast('Idiomas intercambiados');
+  });
+
+  /* ---------------- Toast ---------------- */
+  let toastTimer = null;
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  /* ---------------- Estado / status pill ---------------- */
+  function setStatus(state){
+    statusPill.classList.remove('live','error');
+    if (state === 'listening'){
+      statusPill.classList.add('live');
+      statusText.textContent = 'ESCUCHANDO';
+    } else if (state === 'error'){
+      statusPill.classList.add('error');
+      statusText.textContent = 'ERROR';
+    } else {
+      statusText.textContent = 'EN PAUSA';
+    }
+  }
+
+  /* ---------------- Reconocimiento de voz ---------------- */
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let userWantsListening = false; // se mantiene true mientras el usuario no lo apague
+  let restartTimer = null;
+
+  if (!SpeechRecognitionCtor){
+    $('unsupportedHint').style.display = 'block';
+    micBtn.disabled = true;
+    micCaption.textContent = 'Reconocimiento de voz no disponible en este navegador';
+  }
+
+  function buildRecognition(){
+    const rec = new SpeechRecognitionCtor();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = sourceSel.value;
+    rec.onresult = handleResult;
+    rec.onerror = handleError;
+    rec.onend = handleEnd;
+    return rec;
+  }
+
+  function handleResult(event){
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++){
+      const result = event.results[i];
+      const text = result[0].transcript;
+      if (result.isFinal){
+        addEntry(text.trim());
+      } else {
+        interim += text;
+      }
+    }
+    liveLine.textContent = interim;
+  }
+
+  function handleError(event){
+    if (event.error === 'no-speech' || event.error === 'aborted'){
+      return; // onend se encarga de reiniciar si corresponde
+    }
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed'){
+      userWantsListening = false;
+      setStatus('error');
+      micBtn.classList.remove('on');
+      micCaption.textContent = 'Permiso de micrófono denegado';
+      showToast('Debes permitir el acceso al micrófono para traducir en vivo.');
+      stopVisualizer();
+      return;
+    }
+    if (event.error === 'network'){
+      showToast('Problema de red con el reconocimiento de voz, reintentando…');
+    }
+  }
+
+  function handleEnd(){
+    if (userWantsListening){
+      restartTimer = setTimeout(() => {
+        try { recognition = buildRecognition(); recognition.start(); }
+        catch(e){ /* ya estaba iniciado */ }
+      }, 250);
+    } else {
+      setStatus('idle');
+      micCaption.textContent = 'Toca para empezar a escuchar';
+      stopVisualizer();
+    }
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (!SpeechRecognitionCtor) return;
+    if (userWantsListening){
+      userWantsListening = false;
+      clearTimeout(restartTimer);
+      if (recognition) recognition.stop();
+      micBtn.classList.remove('on');
+    } else {
+      userWantsListening = true;
+      recognition = buildRecognition();
+      try { recognition.start(); } catch(e){ /* puede lanzar si ya está activo */ }
+      micBtn.classList.add('on');
+      micCaption.textContent = 'Escuchando de forma continua…';
+      setStatus('listening');
+      startVisualizer();
+    }
+  });
+
+  sourceSel.addEventListener('change', () => {
+    if (recognition && userWantsListening){
+      // reiniciar con el nuevo idioma
+      userWantsListening = false;
+      recognition.stop();
+      setTimeout(() => { micBtn.click(); }, 200);
+    }
+  });
+
+  /* ---------------- Medidor de audio (anillo reactivo) ---------------- */
+  let audioCtx = null, analyser = null, rafId = null, visualizerStream = null;
+
+  async function startVisualizer(){
+    try{
+      visualizerStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(visualizerStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      drawRing();
+    } catch(e){
+      console.warn('No se pudo iniciar el medidor de audio', e);
+    }
+  }
+
+  function drawRing(){
+    if (!analyser) return;
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    const avg = data.reduce((a,b) => a+b, 0) / data.length;
+    const scale = 1 + Math.min(avg / 130, 1) * 0.4;
+    micRing.style.transform = `scale(${scale})`;
+    micRing.style.borderColor = avg > 12 ? 'var(--signal)' : 'var(--signal-dim)';
+    rafId = requestAnimationFrame(drawRing);
+  }
+
+  function stopVisualizer(){
+    cancelAnimationFrame(rafId);
+    if (visualizerStream) visualizerStream.getTracks().forEach(t => t.stop());
+    if (audioCtx) audioCtx.close();
+    analyser = null;
+    micRing.style.transform = 'scale(1)';
+    micRing.style.borderColor = 'var(--signal-dim)';
+  }
+
+  /* ---------------- Traducción ---------------- */
+  async function translateText(text, sourceShort, targetShort){
+    if (!text.trim()) return '';
+    try{
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sourceShort}|${targetShort}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      return (data && data.responseData && data.responseData.translatedText) || '';
+    } catch(err){
+      console.error('Error de traducción', err);
+      return '⚠️ No se pudo traducir este fragmento';
+    }
+  }
+
+  function findFullLangCode(short){
+    const found = SOURCE_LANGS.find(l => l.short === short);
+    return found ? found.code : short;
+  }
+
+  function speak(text, targetShort){
+    if (!autoSpeak.checked || !text || !('speechSynthesis' in window)) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = findFullLangCode(targetShort);
+    window.speechSynthesis.speak(utter);
+  }
+
+  /* ---------------- Transcripción en pantalla ---------------- */
+  const transcript = [];
+
+  async function addEntry(originalText){
+    if (!originalText) return;
+    liveLine.textContent = '';
+    const sourceShort = sourceSel.value.split('-')[0];
+    const targetShort = targetSel.value;
+    const time = new Date().toLocaleTimeString('es-PE', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+
+    const entryEl = document.createElement('div');
+    entryEl.className = 'entry';
+    entryEl.innerHTML = `
+      <div class="time">${time}</div>
+      <div class="orig">${escapeHtml(originalText)}</div>
+      <div class="trans">Traduciendo…</div>
+    `;
+    feed.appendChild(entryEl);
+    feed.scrollTop = feed.scrollHeight;
+
+    const translated = await translateText(originalText, sourceShort, targetShort);
+    entryEl.querySelector('.trans').textContent = translated;
+    feed.scrollTop = feed.scrollHeight;
+
+    transcript.push({ time, original: originalText, translated, sourceShort, targetShort });
+    speak(translated, targetShort);
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  scrollBtn.addEventListener('click', () => { feed.scrollTop = feed.scrollHeight; });
+
+  clearBtn.addEventListener('click', () => {
+    transcript.length = 0;
+    feed.innerHTML = '';
+    showToast('Transcripción borrada');
+  });
+
+  exportBtn.addEventListener('click', () => {
+    if (!transcript.length){ showToast('No hay transcripción para exportar'); return; }
+    const lines = transcript.map(e => `[${e.time}] (${e.sourceShort}) ${e.original}\n[${e.time}] (${e.targetShort}) ${e.translated}\n`);
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `transcripcion-lingualive-${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  /* ---------------- Modo flotante (Document Picture-in-Picture) ---------------- */
+  let pipWindow = null;
+  const appEl = $('app');
+  const mainHost = document.querySelector('main');
+
+  pipBtn.addEventListener('click', async () => {
+    if (!('documentPictureInPicture' in window)){
+      showToast('El modo flotante requiere Chrome o Edge en computadora.');
+      return;
+    }
+    if (pipWindow){
+      pipWindow.close();
+      return;
+    }
+    try{
+      pipWindow = await documentPictureInPicture.requestWindow({ width: 380, height: 560 });
+      [...document.styleSheets].forEach(sheet => {
+        try{
+          const css = [...sheet.cssRules].map(r => r.cssText).join('\n');
+          const style = document.createElement('style');
+          style.textContent = css;
+          pipWindow.document.head.appendChild(style);
+        } catch(e){ /* hoja externa no accesible, se omite */ }
+      });
+      pipWindow.document.title = 'LinguaLive — flotante';
+      pipWindow.document.body.classList.add('pip-mode');
+      pipWindow.document.body.style.margin = '0';
+      pipWindow.document.body.style.background = 'var(--ink)';
+      pipWindow.document.body.appendChild(mainHost);
+      pipWindow.addEventListener('pagehide', () => {
+        document.body.insertBefore(mainHost, document.querySelector('footer'));
+        document.body.classList.remove('pip-mode');
+        pipWindow = null;
+      });
+      showToast('Ventana flotante activa: se mantiene visible sobre tus otras apps.');
+    } catch(err){
+      console.error(err);
+      showToast('No se pudo abrir el modo flotante.');
+    }
+  });
+
+  /* ---------------- Service worker (opcional, mejora la carga) ---------------- */
+  if ('serviceWorker' in navigator){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  setStatus('idle');
+})();
+</script>
+</body>
+</html>
